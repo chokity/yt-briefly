@@ -1,0 +1,5 @@
+{
+  "version": {
+    "approval_notes": "Source code is attached. Build: Node.js >= 20, then `npm ci && npm run build`. The output in dist/ is the submitted package (esbuild bundles and minifies src/**/*.ts). The add-on sends the YouTube transcript only to the AI provider the user selects (Anthropic, OpenAI or Google Gemini), using the user's own API key."
+  }
+}

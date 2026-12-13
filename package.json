@@ -9,6 +9,8 @@
     "lint": "eslint . && npm run build && web-ext lint --source-dir dist",
     "start": "node scripts/start-firefox.mjs",
     "package": "npm run build && web-ext build --source-dir dist --overwrite-dest",
+    "sign": "node scripts/sign.mjs",
+    "sign:check": "node scripts/sign.mjs --dry-run",
     "start:fresh": "web-ext run --source-dir dist --start-url https://www.youtube.com"
   },
   "keywords": [],

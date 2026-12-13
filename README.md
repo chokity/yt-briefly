@@ -42,6 +42,42 @@ More scripts:
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint + `web-ext lint` |
 | `npm run package` | ZIP for distribution into `web-ext-artifacts/` |
+| `npm run sign:check` | Dry run for signing: build, lint, source archive, no upload |
+| `npm run sign` | Sign with Mozilla (unlisted) and download the installable `.xpi` |
+
+## Signing (install in regular Firefox)
+
+Release builds of Firefox only install add-ons signed by Mozilla. Signing on the **unlisted** channel is free,
+does not publish anything on addons.mozilla.org (AMO), and usually finishes within minutes after an automated
+review. The result is an `.xpi` that installs in any Firefox like a regular add-on.
+
+One-time setup:
+
+1. Sign in at [addons.mozilla.org](https://addons.mozilla.org/developers/) and accept the developer agreement.
+2. Create API credentials at <https://addons.mozilla.org/developers/addon/api/key/>
+   (JWT issuer = API key, JWT secret = API secret).
+3. Store them either in your shell or in the git-ignored file `.amo.env` in the project root:
+
+   ```bash
+   WEB_EXT_API_KEY=user:12345678:123
+   WEB_EXT_API_SECRET=your-secret
+   ```
+
+Each release:
+
+1. Raise `version` in `manifest.json` (and `package.json`). AMO accepts every version number only once.
+2. Commit all changes. The source archive is built from the last commit with `git archive`, and the script
+   refuses to run with uncommitted changes.
+3. Run `npm run sign:check` and then `npm run sign`.
+
+The script bundles the add-on, runs `web-ext lint`, packs the source code into
+`web-ext-artifacts/yt_briefly-<version>-source.zip` and submits both with `web-ext sign --channel=unlisted`.
+AMO requires the source because esbuild bundles and minifies the code. Build instructions for the reviewers are in
+`amo-metadata.json`. When the signature is ready, the `.xpi` is downloaded into `web-ext-artifacts/`.
+Install it via drag and drop onto Firefox or via `about:addons` → gear icon → "Install Add-on From File…".
+
+The add-on ID is `yt-briefly@chokity`. Keep it unchanged: Firefox and AMO identify the add-on by it, and updates
+of a signed add-on only work with the same ID.
 
 ## Usage
 
@@ -226,4 +262,6 @@ src/
   shared/      types.ts, messages.ts, settings.ts, providers.ts, i18n.ts (translations EN/DE/ES/FR), usage.ts (token counter), time.ts (timestamps), chapters.ts, summary.ts, markdown.ts, icons.ts, pages.ts
   static/      options.html/.css, history.html/.css, icons/
 test/          unit tests + fixtures
+scripts/       start-firefox.mjs (persistent dev profile), sign.mjs (AMO signing)
+amo-metadata.json  reviewer notes sent along when signing
 ```

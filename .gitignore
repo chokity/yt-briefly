@@ -4,3 +4,4 @@ web-ext-artifacts/
 .firefox-profile/
 .idea/
 .DS_Store
+.amo.env
