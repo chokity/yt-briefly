@@ -1,0 +1,249 @@
+import { summaryToMarkdown } from "../shared/markdown";
+import type { ChatRequest, ChatResponse, Failure, SummarizeRequest, SummarizeResponse } from "../shared/messages";
+import { errorText, getUiLanguage, isUiLanguage, setUiLanguage, t, tn } from "../shared/i18n";
+import type { ChatTurn, Settings, Summary, SummaryLength, TokenUsage, Transcript, VideoChapter } from "../shared/types";
+import { USAGE_KEY, type UsageTotals, addUsage, emptyUsage, loadUsageTotals, normalizeUsageTotals, sumTotals } from "../shared/usage";
+import { LONG_TRANSCRIPT_CHARS, loadSettings, saveSettings } from "../shared/settings";
+import { segmentsToText } from "../transcript/parse";
+import { loadTranscript } from "../transcript/provider";
+import { readVideoChapters } from "./chapters";
+import { getVideoId } from "./navigation";
+import { SELECTORS, queryFirst, waitForElement } from "./selectors";
+import { type ChatAnswer, HOST_ID, SummaryWidget, usageText } from "./ui";
+
+let widget: SummaryWidget | null = null;
+let currentVideoId: string | null = null;
+/** Incremented on every video change; stale results are discarded. */
+let generation: number = 0;
+let transcriptCache: Transcript | null = null;
+/** Most recently shown summary (for the Markdown export). */
+let shown: { videoId: string; title: string; summary: Summary; createdAt: number } | null = null;
+/** Chat so far about the current video (cleared on a new summary or video change). */
+let chatHistory: ChatTurn[] = [];
+/** Token usage for the current video (summaries + questions) and in total. */
+let videoUsage: TokenUsage = emptyUsage();
+let totalUsage: TokenUsage = emptyUsage();
+
+function addVideoUsage(usage: TokenUsage | null | undefined): void {
+  if (usage !== null && usage !== undefined) {
+    videoUsage = addUsage(videoUsage, usage);
+    widget?.setTokens(videoUsage, totalUsage);
+  }
+}
+
+async function askAboutVideo(question: string): Promise<ChatAnswer> {
+  const transcript: Transcript | null = transcriptCache;
+  const myGeneration: number = generation;
+  if (transcript === null || transcript.videoId !== currentVideoId) {
+    return { ok: false, message: t("chat.summarizeFirst") };
+  }
+  const request: ChatRequest = {
+    type: "chat",
+    title: transcript.title,
+    segments: transcript.segments,
+    history: chatHistory,
+    question,
+  };
+  try {
+    const response: ChatResponse = (await browser.runtime.sendMessage(request)) as ChatResponse;
+    if (myGeneration !== generation) {
+      return { ok: false, message: t("chat.videoChanged") };
+    }
+    addVideoUsage(response.usage);
+    if (!response.ok) {
+      return { ok: false, message: errorText(response.error, response.detail) };
+    }
+    chatHistory = [...chatHistory, { role: "user", text: question }, { role: "assistant", text: response.answer }];
+    return response;
+  } catch (error: unknown) {
+    console.error("[YT Briefly]", error);
+    return { ok: false, message: errorText("internal") };
+  }
+}
+
+function currentTitle(): string {
+  return queryFirst(document, SELECTORS.title)?.textContent?.trim() || document.title.replace(/ - YouTube$/, "");
+}
+
+async function summarizeCurrent(force: boolean): Promise<void> {
+  const videoId: string | null = currentVideoId;
+  const w: SummaryWidget | null = widget;
+  if (videoId === null || w === null || w.isBusy) {
+    return;
+  }
+  const myGeneration: number = generation;
+  const isStale = (): boolean => myGeneration !== generation;
+
+  try {
+    w.showLoading(t("panel.loadingTranscript"));
+    let transcript: Transcript | null = transcriptCache?.videoId === videoId ? transcriptCache : null;
+    if (transcript === null) {
+      transcript = await loadTranscript(videoId, currentTitle());
+    }
+    if (isStale()) {
+      return;
+    }
+    if (transcript === null) {
+      w.showError(errorText("no_transcript"), false);
+      return;
+    }
+    transcriptCache = transcript;
+    const textLength: number = segmentsToText(transcript.segments).length;
+
+    if (
+      textLength > LONG_TRANSCRIPT_CHARS &&
+      !window.confirm(
+        t("panel.longTranscript", { k: Math.round(textLength / 4 / 1000) }),
+      )
+    ) {
+      w.reset();
+      return;
+    }
+
+    const length: SummaryLength = w.length;
+    const chapters: VideoChapter[] = length === "chapters" ? readVideoChapters(videoId) : [];
+    w.showLoading(t(length === "chapters" ? "panel.summarizingChapters" : "panel.summarizing"));
+    const request: SummarizeRequest = {
+      type: "summarize",
+      videoId,
+      title: transcript.title,
+      segments: transcript.segments,
+      chapters,
+      length,
+      transcriptLanguage: transcript.language,
+      force,
+    };
+    const response: SummarizeResponse = (await browser.runtime.sendMessage(request)) as SummarizeResponse;
+    if (isStale()) {
+      return;
+    }
+    addVideoUsage(response.usage);
+    if (response.ok) {
+      const source: string = t(transcript.isAutoGenerated ? "meta.autoTranscript" : "meta.transcript");
+      const chapterInfo: string =
+        length !== "chapters"
+          ? ""
+          : ` · ${chapters.length > 0 ? tn("meta.videoChapters", chapters.length) : t("meta.modelSections")}`;
+      const meta: string = `${response.modelLabel} · ${source} (${transcript.language})${chapterInfo}${response.cached ? ` · ${t("meta.fromHistory")}` : ""}${
+        response.usage !== null ? ` · ${t("tokens.meta", { usage: usageText(response.usage) })}` : ""
+      }`;
+      shown = { videoId, title: transcript.title, summary: response.summary, createdAt: response.createdAt };
+      chatHistory = [];
+      w.showSummary(response.summary, meta);
+    } else {
+      showFailure(w, response);
+    }
+  } catch (error: unknown) {
+    if (!isStale()) {
+      console.error("[YT Briefly]", error);
+      w.showError(errorText("internal"), false);
+    }
+  }
+}
+
+function seekTo(seconds: number): void {
+  const video: HTMLVideoElement | null = queryFirst(document, SELECTORS.video) as HTMLVideoElement | null;
+  if (video === null) {
+    return;
+  }
+  video.currentTime = seconds;
+  void video.play().catch((): void => undefined);
+  queryFirst(document, SELECTORS.player)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function currentMarkdown(): string | null {
+  return shown === null ? null : summaryToMarkdown(shown);
+}
+
+function showFailure(w: SummaryWidget, failure: Failure): void {
+  w.showError(errorText(failure.error, failure.detail), failure.error === "no_api_key" || failure.error === "invalid_api_key" || failure.error === "no_model");
+}
+
+async function onNavigate(): Promise<void> {
+  const videoId: string | null = getVideoId(location.href);
+  if (videoId === currentVideoId && widget !== null && widget.host.isConnected) {
+    return;
+  }
+  generation++;
+  currentVideoId = videoId;
+  transcriptCache = null;
+  chatHistory = [];
+  shown = null;
+  videoUsage = emptyUsage();
+
+  if (videoId === null) {
+    widget?.destroy();
+    widget = null;
+    return;
+  }
+  const myGeneration: number = generation;
+  const anchor: HTMLElement | null = await waitForElement(SELECTORS.anchor, 15_000);
+  if (anchor === null || myGeneration !== generation) {
+    return;
+  }
+  // Idempotent: remove orphaned hosts (e.g. after re-injection).
+  document.querySelectorAll(`#${HOST_ID}`).forEach((node: Element): void => {
+    if (widget === null || node !== widget.host) {
+      node.remove();
+    }
+  });
+  // Load settings before building, so the widget appears in the right language right away.
+  const settings: Settings = await loadSettings();
+  if (myGeneration !== generation) {
+    return;
+  }
+  if (widget === null) {
+    widget = new SummaryWidget({
+      onSummarize: (force: boolean): void => {
+        void summarizeCurrent(force);
+      },
+      onOpenOptions: (): void => {
+        void browser.runtime.sendMessage({ type: "openOptions" });
+      },
+      onSeek: seekTo,
+      getMarkdown: currentMarkdown,
+      onOpenHistory: (): void => {
+        void browser.runtime.sendMessage({ type: "openHistory" });
+      },
+      onAsk: askAboutVideo,
+      onLengthChange: (length: SummaryLength): void => {
+        void saveSettings({ length });
+      },
+    });
+  }
+  const w: SummaryWidget = widget;
+  w.reset();
+  if (w.host.previousElementSibling !== anchor) {
+    anchor.after(w.host);
+  }
+  if (!w.isBusy) {
+    w.setLength(settings.length);
+  }
+  const totals: UsageTotals = await loadUsageTotals();
+  totalUsage = sumTotals(totals);
+  w.setTokens(videoUsage, totalUsage);
+}
+
+// Apply the UI language live when it is changed in the settings.
+browser.storage.onChanged.addListener((changes: Record<string, { newValue?: unknown }>, area: string): void => {
+  if (area === "local" && USAGE_KEY in changes) {
+    totalUsage = sumTotals(normalizeUsageTotals(changes[USAGE_KEY].newValue));
+    widget?.setTokens(videoUsage, totalUsage);
+  }
+  const next: unknown = changes.uiLanguage?.newValue;
+  if (area === "local" && isUiLanguage(next) && next !== getUiLanguage()) {
+    setUiLanguage(next);
+    widget?.relabel();
+  }
+});
+
+document.addEventListener("yt-navigate-finish", (): void => {
+  void onNavigate();
+});
+browser.runtime.onMessage.addListener((message: unknown): undefined => {
+  if ((message as { type?: string }).type === "trigger") {
+    void summarizeCurrent(false);
+  }
+  return undefined;
+});
+void onNavigate();

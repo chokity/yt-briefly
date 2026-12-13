@@ -1,0 +1,6 @@
+node_modules/
+dist/
+web-ext-artifacts/
+.firefox-profile/
+.idea/
+.DS_Store

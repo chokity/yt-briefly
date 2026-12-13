@@ -1,0 +1,20 @@
+:root { color-scheme: light dark; font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 640px; margin: 32px auto; padding: 0 16px; }
+section { margin-bottom: 28px; }
+h1 { font-size: 22px; }
+h2 { font-size: 17px; margin-bottom: 6px; }
+label { display: block; font-weight: 600; margin: 12px 0 4px; }
+.row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+input, select { font: inherit; padding: 6px 8px; min-width: 0; }
+input { flex: 1; }
+button { font: inherit; padding: 6px 12px; cursor: pointer; }
+button.danger { color: #b3261e; }
+.hint { color: GrayText; margin: 4px 0; }
+.status { min-height: 1.5em; }
+.status.ok { color: #1e7d32; }
+.status.err { color: #b3261e; }
+
+table.usage { border-collapse: collapse; width: 100%; max-width: 420px; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+table.usage th, table.usage td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid rgba(128, 128, 128, 0.25); }
+table.usage .num { text-align: right; }
+table.usage tr.total td { font-weight: 600; border-bottom: none; }

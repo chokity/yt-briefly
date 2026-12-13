@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title data-i18n="options.title">YT Briefly – Settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <h1 data-i18n="options.title">YT Briefly – Settings</h1>
+
+    <section>
+      <h2 data-i18n="options.uiSection">Interface</h2>
+      <label for="uiLanguage" data-i18n="options.uiLanguage">Interface language</label>
+      <select id="uiLanguage"></select>
+      <p id="uiStatus" class="status" aria-live="polite"></p>
+    </section>
+
+    <section>
+      <h2 data-i18n="options.providerSection">AI provider and model</h2>
+      <label for="provider" data-i18n="options.provider">Provider</label>
+      <select id="provider">
+        <option value="anthropic">Anthropic (Claude)</option>
+        <option value="openai">OpenAI</option>
+        <option value="gemini">Google Gemini</option>
+      </select>
+
+      <label for="apiKey" id="apiKeyLabel">API key</label>
+      <p class="hint" id="keyHint"></p>
+      <div class="row">
+        <input id="apiKey" type="password" autocomplete="off" spellcheck="false">
+        <button id="toggleKey" type="button" data-i18n="options.show">Show</button>
+      </div>
+      <div class="row">
+        <button id="saveKey" type="button" data-i18n="options.saveKey">Save key</button>
+        <button id="loadModels" type="button" data-i18n="options.loadModels">Load models</button>
+        <button id="deleteKey" type="button" class="danger" data-i18n="options.deleteKey">Delete key</button>
+      </div>
+      <p id="keyStatus" class="status" aria-live="polite"></p>
+
+      <label for="model" data-i18n="options.model">Model</label>
+      <select id="model" disabled></select>
+      <p class="hint" data-i18n="options.modelHint">Loading the models also checks the key. Each provider keeps its own key and model.</p>
+      <p id="modelStatus" class="status" aria-live="polite"></p>
+    </section>
+
+    <section>
+      <h2 data-i18n="options.summarySection">Summary</h2>
+      <label for="language" data-i18n="options.summaryLanguage">Summary language</label>
+      <select id="language">
+        <option value="de" data-i18n="lang.de">German</option>
+        <option value="en" data-i18n="lang.en">English</option>
+        <option value="es" data-i18n="lang.es">Spanish</option>
+        <option value="fr" data-i18n="lang.fr">French</option>
+        <option value="video" data-i18n="options.langVideo">Language of the video</option>
+      </select>
+      <label for="length" data-i18n="options.lengthLabel">Length (default – can be changed per video in the panel)</label>
+      <select id="length">
+        <option value="short" data-i18n="options.lengthShort">Short (key message + 3 points)</option>
+        <option value="medium" data-i18n="options.lengthMedium">Medium (key message + up to 7 points + conclusion)</option>
+        <option value="chapters" data-i18n="options.lengthChapters">By chapter (1–3 sentences per chapter)</option>
+      </select>
+      <div class="row">
+        <a href="history.html" data-i18n="panel.openHistory">Open history</a>
+      </div>
+      <p id="prefStatus" class="status" aria-live="polite"></p>
+    </section>
+
+    <section>
+      <h2 data-i18n="options.usageSection">Token usage</h2>
+      <table class="usage">
+        <thead>
+          <tr>
+            <th scope="col" data-i18n="options.usageProvider">Provider</th>
+            <th scope="col" class="num" data-i18n="options.usageIn">Input</th>
+            <th scope="col" class="num" data-i18n="options.usageOut">Output</th>
+          </tr>
+        </thead>
+        <tbody id="usageRows"></tbody>
+      </table>
+      <p class="hint"><span id="usageSince"></span> <span data-i18n="options.usageNote"></span></p>
+      <div class="row">
+        <button id="resetUsage" type="button" class="danger" data-i18n="options.usageReset">Reset counter</button>
+      </div>
+      <p id="usageStatus" class="status" aria-live="polite"></p>
+    </section>
+
+    <section>
+      <h2 data-i18n="options.privacySection">Privacy</h2>
+      <p class="hint"><span data-i18n="options.privacyBefore"></span><code id="providerHost">api.anthropic.com</code><span data-i18n="options.privacyAfter"></span></p>
+    </section>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

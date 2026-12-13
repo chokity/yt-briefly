@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title data-i18n="history.title">YT Briefly – History</title>
+  <link rel="stylesheet" href="history.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1 data-i18n="history.title">YT Briefly – History</h1>
+      <a href="options.html" class="settings" data-i18n="history.settings">Settings</a>
+    </header>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search titles and summaries …" aria-label="Search history" data-i18n-placeholder="history.search" data-i18n-aria="history.searchLabel">
+      <span id="count" class="count" aria-live="polite"></span>
+      <button id="clearAll" type="button" class="danger" data-i18n="history.clear">Clear history</button>
+    </div>
+    <p id="status" class="status" aria-live="polite"></p>
+    <ol id="list" class="list"></ol>
+    <p id="empty" class="empty" hidden data-i18n="history.empty">No summaries yet. Open a YouTube video and click “✦ Summarize”.</p>
+  </main>
+  <script src="history.js"></script>
+</body>
+</html>
